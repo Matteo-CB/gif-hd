@@ -1,0 +1,19 @@
+{
+  "name": "gif-hd-web",
+  "version": "0.1.0",
+  "description": "Démo GIF HD, tout sur l appareil",
+  "scripts": {
+    "build": "node build.mjs",
+    "serve": "npm run build && python3 -m http.server 8080 -d dist"
+  },
+  "dependencies": {
+    "gifenc": "^1.0.3",
+    "gifuct-js": "^2.1.2",
+    "onnxruntime-web": "^1.31.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  },
+  "private": true,
+  "type": "module"
+}

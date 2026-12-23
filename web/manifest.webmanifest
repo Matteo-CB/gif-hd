@@ -1,0 +1,1 @@
+{"name": "GIF HD", "short_name": "GIF HD", "lang": "fr", "start_url": "./index.html", "display": "standalone", "background_color": "#16181a", "theme_color": "#16181a", "icons": [{"src": "icon.svg", "sizes": "any", "type": "image/svg+xml"}]}

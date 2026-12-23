@@ -1,0 +1,15 @@
+# Vrai entraînement, sur carte graphique, avec un grand jeu de données
+name: gpu_x2
+data: data/train/x2.npz
+scale: 2
+frames: 3
+gap: true
+channels: 64
+blocks: 12
+batch: 32
+patch: 96
+iters: 300000
+minutes: 100000
+lr: 0.0008
+threads: 0
+loss: {small: 0.5, freq: 0.01}

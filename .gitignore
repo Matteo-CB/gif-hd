@@ -1,0 +1,12 @@
+.venv/
+.venv-export/
+tools/
+data/*
+!data/bluenoise_64.npy
+logs/
+web/node_modules/
+web/dist/
+__pycache__/
+.pytest_cache/
+*.mlpackage/
+weights/abl_*

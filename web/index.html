@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GIF HD</title>
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+:root { color-scheme: light dark; --bg: light-dark(#f6f5f1, #16181a); --ink: light-dark(#1b1d1f, #ecebe6); --dim: light-dark(#63666a, #9a9da1);
+  --line: light-dark(#d8d6cf, #33373b); --go: light-dark(#0f6b4f, #4fc79b); --on: light-dark(#fff, #0c1512); }
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 720px; padding: 24px 16px 48px; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+h1 { font-size: 1.6rem; margin: 0 0 4px; } p { margin: 0 0 20px; color: var(--dim); }
+form, fieldset { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; border: 0; margin: 0; padding: 0; }
+label.pick, button, a.save { min-height: 44px; display: inline-flex; align-items: center; padding: 0 18px; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; }
+label.pick { border: 1px solid var(--line); } label.pick:focus-within, :focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
+.pick input { position: absolute; opacity: 0; width: 1px; } button, a.save { border: 0; background: var(--go); color: var(--on); } button:disabled { opacity: .45; cursor: default; }
+fieldset label { display: inline-flex; gap: 8px; align-items: center; min-height: 44px; }
+#name { overflow-wrap: anywhere; color: var(--dim); }
+#view { margin-top: 24px; } #frame { --cut: 50%; position: relative; width: 100%; background: #000; overflow: hidden; border-radius: 6px; }
+#frame img { position: absolute; inset: 0; width: 100%; height: 100%; } #after { clip-path: inset(0 0 0 var(--cut)); } #after:not([src]) { display: none; }
+#cut { width: 100%; height: 44px; accent-color: var(--go); margin: 0; } progress { width: 100%; accent-color: var(--go); }
+.ends { display: flex; justify-content: space-between; font-size: .875rem; color: var(--dim); } [hidden] { display: none !important; }
+#status, #size { margin: 8px 0; font-variant-numeric: tabular-nums; }
+</style>
+<h1>GIF HD</h1>
+<p>Restaure un GIF abîmé. Tout se passe sur cet appareil, rien n'est envoyé.</p>
+<form onsubmit="return false">
+  <label class="pick">Choisir un GIF<input type="file" id="file" accept="image/gif"></label><span id="name">Aucun fichier</span>
+  <fieldset><label><input type="radio" name="scale" value="1"> Même taille</label><label><input type="radio" name="scale" value="2" checked> Deux fois plus grand</label></fieldset>
+  <button id="go" disabled>Restaurer</button>
+</form>
+<section id="view" hidden>
+  <div id="frame"><img id="before" alt="GIF d'origine"><img id="after" alt="GIF restauré"></div>
+  <div id="result" hidden><input type="range" id="cut" min="0" max="100" value="50" aria-label="Comparer avant et après"><div class="ends"><span>Avant</span><span>Après</span></div><p></p><a class="save" id="save">Enregistrer le GIF</a></div>
+  <p id="size"></p><p id="status" role="status"></p><progress id="bar" max="1"></progress>
+</section>
+<script type="module" src="main.js"></script>
+</html>

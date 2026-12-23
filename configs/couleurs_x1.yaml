@@ -1,0 +1,15 @@
+# Retrouver les couleurs, sans agrandir
+name: couleurs_x1
+data: data/train/x2.npz
+scale: 1
+frames: 3        # images regardées à la fois (1 ou 3)
+gap: true        # carte d'incertitude de palette en entrée
+channels: 48
+blocks: 8
+batch: 8
+patch: 48
+iters: 3000
+minutes: 6
+lr: 0.001
+threads: 0       # 0 = tous les coeurs
+loss: {small: 0.5, freq: 0.0}
