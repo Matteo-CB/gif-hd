@@ -108,10 +108,14 @@ def train(variants, hard):
             x, y = max(tries, key=lambda q: src[1, q[1]:q[1] + H:4, q[0]:q[0] + W:4].std())
             seq = src[:, y:y + H, x:x + W]
         clean, gif = degrade(np.ascontiguousarray(seq), 2, random_spec(rng, hard))
+        if seq[1].std() < 3 and kind != "photo":
+            return None                      # image vide : rien à apprendre
         return seq[1], clean[1], gif, KINDS.index(kind)
 
     with ThreadPoolExecutor(4) as e:
-        r = list(e.map(one, jobs))
+        r = [x for x in e.map(one, jobs) if x]
+    if len(r) < .95 * len(jobs):
+        print(f"ATTENTION : {len(jobs) - len(r)} séquences vides sur {len(jobs)}")
     np.savez(TRAIN / "x2.npz", **{k: np.stack([x[i] for x in r]) for i, k in enumerate(("hr", "clean", "gif", "kind"))})
     print({k: sum(x[3] == i for x in r) for i, k in enumerate(KINDS)})
     print(len(r), "séquences")

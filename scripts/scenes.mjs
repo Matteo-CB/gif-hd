@@ -22,7 +22,7 @@ const lottiePage = `<style>*{margin:0}body{overflow:hidden}#a{position:absolute;
 <script>${readFileSync(R + 'web/node_modules/lottie-web/build/player/lottie_svg.min.js', 'utf8').replace(/<\/script/g, '<\\/script')}</script>`;
 
 // dessin animé et jeu : décor en à-plats, contours noirs, personnages qui bougent
-const stage = (seed, imgs, W, H, bg) => `<style>*{margin:0}body{overflow:hidden}</style><canvas id=c width=${W} height=${H}></canvas><script>
+const stage = (seed, imgs, W, H, bg) => `<style>*{margin:0}body{overflow:hidden}</style><canvas id=c width=${W} height=${H}></canvas><script>{   // bloc obligatoire : la page sert à plusieurs scènes, les constantes ne doivent pas se heurter
 const R=(${mul})(${seed}),W=${W},H=${H},g=c.getContext('2d');g.imageSmoothingQuality='high';const I=${JSON.stringify(imgs)}.map(u=>{const i=new Image;i.src=u;return i});
 const B=${JSON.stringify(bg || [])}.map(u=>{const i=new Image;i.src=u;return i});
 const col=(s,l)=>'hsl('+R()*360+' '+(s+R()*30)+'% '+(l+R()*35)+'%)',sky=[col(45,40),col(45,50)],flat=R()<.4,line=R()<.6?2+R()*4:0;
@@ -33,7 +33,7 @@ window.draw=t=>{const d=g.createLinearGradient(0,0,0,H);d.addColorStop(0,sky[0])
 if(B.length)B.forEach((b,k)=>{const w=b.width*H/b.height,o=-(t*4*(k+1))%w;for(let x=o;x<W;x+=w)g.drawImage(b,x,0,w,H)});else for(const h of hills){g.beginPath();g.moveTo(0,H);for(let x=0;x<=W;x+=4)g.lineTo(x,h.y+h.a*Math.sin(h.f*(x+t*h.v)+h.p)+h.a*.4*Math.sin(2.3*h.f*(x+t*h.v)));g.lineTo(W,H);g.closePath();g.fillStyle=h.c;g.fill();if(line){g.lineWidth=line;g.strokeStyle='#111';g.stroke()}}
 for(const s of S){g.save();g.translate(s.x+s.vx*t,s.y+s.vy*t);g.rotate(s.w*t);g.drawImage(s.i,-s.s/2,-s.s/2,s.s,s.s*s.i.height/s.i.width);g.restore()}
 g.fillStyle=dc;for(const p of drops){g.beginPath();g.arc(p[0],(p[1]+t*9)%H,p[2],0,7);g.fill()}};
-window.ready=Promise.all([...I,...B].map(i=>i.decode()))</script>`;
+window.ready=Promise.all([...I,...B].map(i=>i.decode()))}</script>`;
 
 const words = 'le projet avance bien nous avons une nouvelle image couleur palette fichier serveur message envoyer demain réunion budget client total ventes graphique mise à jour erreur test photo voyage musique équipe lien merci super parfait question réponse'.split(' ');
 const say = (r, n) => Array.from({ length: n }, () => pick(r, words)).join(' ');
@@ -78,6 +78,8 @@ if (mode === 'train') {
 const todo = jobs.filter(j => !only || j.kind === only || j.name === only), browser = await pw.chromium.launch(), done = [];
 await Promise.all([0, 1, 2, 3].map(async () => {
   const page = await browser.newPage();
+  let fault = null;
+  page.on('pageerror', e => fault = e);
   for (let j; j = todo.shift();) try {
     await page.setViewportSize({ width: j.w, height: j.h });
     let f = t => t;
@@ -93,6 +95,7 @@ await Promise.all([0, 1, 2, 3].map(async () => {
       const start = total * (j.n > 3 ? .1 : .3 + .3 * r());
       f = t => (start + t * 2) % Math.max(1, total);
     } else { await page.setContent(j.html()); await page.evaluate(() => window.ready); }
+    if (fault) { const e = fault; fault = null; throw e; }
     const px = [];
     for (let t = 0; t < j.n; t++) { await page.evaluate(t => { draw(t); return new Promise(ok => requestAnimationFrame(ok)); }, f(t)); px.push(await page.screenshot({ type: 'png' })); }
     j.files = px.map((b, t) => { const p = `${j.kind}_${j.name.replace(/[^\w]/g, '_')}_${t}.png`; writeFileSync(out + p, b); return p; });

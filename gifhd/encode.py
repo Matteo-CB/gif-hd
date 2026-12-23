@@ -1,4 +1,5 @@
 """Encodage : GIF (gifski, ffmpeg, encodeur maison) et formats à vraies couleurs (WebP, MP4)."""
+import io
 import tempfile
 from functools import lru_cache
 from pathlib import Path
@@ -14,9 +15,23 @@ def save_mp4(frames, path, fps, crf=18):
          "-movflags", "+faststart", path], f.tobytes())
 
 
-def save_webp(frames, path, fps, quality=90):
+def save_webp(frames, path, fps, quality=90, lossless=None):
+    """WebP animé. `lossless=None` choisit seul : sans perte quand cela coûte moins de 4,5 fois le poids normal.
+
+    Le WebP avec perte divise par deux la définition des couleurs. Invisible sur un film, mais un texte
+    coloré ou un dessin en à-plats bave. Or c'est justement là que le mode sans perte reste léger.
+    """
     im = [Image.fromarray(f) for f in frames]
-    im[0].save(path, save_all=True, append_images=im[1:], duration=round(1000 / fps), loop=0, quality=quality, method=2)
+
+    def put(images, out, sure):
+        images[0].save(out, "WEBP", save_all=True, append_images=images[1:], duration=round(1000 / fps), loop=0,
+                       quality=60 if sure else quality, method=2, lossless=sure)
+        return out
+    if lossless is None:
+        a, b = [put(im[:3], io.BytesIO(), s).tell() for s in (True, False)]
+        lossless = a < 4.5 * b
+    put(im, path, lossless)
+    return lossless
 
 
 def gif_gifski(frames, path, fps, quality=100, extra=()):

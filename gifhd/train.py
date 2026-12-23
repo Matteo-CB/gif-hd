@@ -30,7 +30,7 @@ def cached_prior(path, gifs):
 class Pairs:
     """Paires en mémoire, découpées au hasard à chaque lot."""
 
-    def __init__(self, path, scale, frames, gap, prior):
+    def __init__(self, path, scale, frames, gap, prior, mix=None):
         z = np.load(path)
         self.target = torch.from_numpy(z["clean"] if scale == 1 else z["hr"])
         g = z["gif"]                                    # [N, 3, h, w, 3]
@@ -41,6 +41,7 @@ class Pairs:
         self.scale, self.t = scale, t
         kind = z["kind"] if "kind" in z.files else np.zeros(n, int)       # tirage équilibré entre types d'images
         self.groups = [np.flatnonzero(kind == k).tolist() for k in np.unique(kind)]
+        self.mix = [mix[k] for k in np.unique(kind)] if mix else None
         self.prior = torch.from_numpy(cached_prior(path, z["gif"][:, 1])) if prior else None
 
     def batch(self, n, size, rng):
@@ -48,7 +49,7 @@ class Pairs:
         _, _, h, w = self.x.shape
         s = self.scale
         for _ in range(n):
-            i, y, x = rng.choice(rng.choice(self.groups)), rng.randrange(h - size + 1), rng.randrange(w - size + 1)
+            i, y, x = rng.choice(rng.choices(self.groups, self.mix)[0]), rng.randrange(h - size + 1), rng.randrange(w - size + 1)
             a = self.x[i, :, y:y + size, x:x + size]
             b = self.target[i, y * s:(y + size) * s, x * s:(x + size) * s].permute(2, 0, 1)
             p = None
@@ -85,8 +86,10 @@ def main():
     dev = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
     torch.manual_seed(0)
     rng = random.Random(0)
-    data = Pairs(ROOT / c["data"], c["scale"], c["frames"], c["gap"], c.get("prior", False))
+    data = Pairs(ROOT / c["data"], c["scale"], c["frames"], c["gap"], c.get("prior", False), c.get("mix"))
     net = GifNet(c["scale"], c["channels"], c["blocks"], c["frames"], c["gap"], c.get("prior", False)).to(dev)
+    if c.get("init"):                                       # reprise d'un modèle existant
+        net.load_state_dict(torch.load(ROOT / c["init"], map_location=dev, weights_only=True)["state"])
     ema = {k: v.detach().clone() for k, v in net.state_dict().items()}
     opt = torch.optim.AdamW(net.parameters(), lr=c["lr"], betas=(.9, .99), weight_decay=1e-4)
     out = ROOT / "weights" / f"{c['name']}.pth"

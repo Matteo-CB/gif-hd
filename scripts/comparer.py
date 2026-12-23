@@ -12,7 +12,8 @@ from gifhd.ff import ROOT, decode                          # noqa: E402
 from gifhd.gifio import Clip, read_gif                     # noqa: E402
 from gifhd.restore import default_model, restore           # noqa: E402
 
-CROPS = [("visage", "diffusion", 250, 60), ("classe", "diffusion", 760, 330), ("anime", "bayer", 180, 60), ("fruits", "bayer", 380, 150)]
+CROPS = [("portrait", "diffusion", 330, 90), ("neon", "diffusion", 430, 250), ("anime", "bayer", 180, 60),
+         ("jeu", "diffusion", 190, 180), ("texte", "diffusion", 60, 190)]
 S, Z = 210, 2
 
 

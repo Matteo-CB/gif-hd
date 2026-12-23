@@ -123,6 +123,17 @@ def test_gif_encoders(scene, tmp_path, enc):
     assert M.seen_psnr(c.frames[3], scene[3]) > 33
 
 
+def test_webp_is_lossless_on_flat_colors_only(tmp_path):
+    flat = np.full((3, 128, 192, 3), 240, np.uint8)
+    for i in range(3):                                         # un carré qui avance
+        flat[i, 40:80, 30 + 9 * i:90 + 9 * i] = (200, 20, 60)
+    y, x = np.mgrid[:128, :192]
+    photo = np.stack([np.stack([x + i, y * 2, 200 - x], -1) for i in range(3)]) + np.random.default_rng(0).normal(0, 3, (3, 128, 192, 3))
+    photo = photo.clip(0, 255).astype(np.uint8)
+    assert E.save_webp(flat, tmp_path / "a.webp", 10) and (read_gif(tmp_path / "a.webp").frames == flat).all()
+    assert not E.save_webp(photo, tmp_path / "b.webp", 10)
+
+
 def test_palette_keeps_rare_vivid_colors():
     """Une petite fleur violette sur un grand fond varié doit garder sa teinte (0,1 % des pixels)."""
     rng = np.random.default_rng(0)

@@ -12,4 +12,5 @@ iters: 3000
 minutes: 6
 lr: 0.001
 threads: 0       # 0 = tous les coeurs
-loss: {small: 0.5, freq: 0.0}
+loss: {small: 0.5, hue: 1.0, freq: 0.0}
+mix: [1.5, 1, 2, 1, 1, 1]   # poids de tirage : photo, vidéo, film, dessin, jeu, écran

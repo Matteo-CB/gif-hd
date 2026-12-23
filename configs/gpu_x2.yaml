@@ -12,4 +12,5 @@ iters: 300000
 minutes: 100000
 lr: 0.0008
 threads: 0
-loss: {small: 0.5, freq: 0.01}
+loss: {small: 0.5, hue: 1.0, freq: 0.01}
+mix: [1.5, 1, 2, 1, 1, 1]   # poids de tirage : photo, vidéo, film, dessin, jeu, écran
