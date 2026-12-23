@@ -1,6 +1,6 @@
 // Restauration et encodage, sans aucune dépendance à la page. Portage exact de gifhd/ (Python).
 import { parseGIF, decompressFrames } from 'gifuct-js';
-import { GIFEncoder, quantize } from 'gifenc';
+import { GIFEncoder } from 'gifenc';
 
 export function decodeGif(buffer) {
   const gif = parseGIF(buffer);
@@ -171,16 +171,66 @@ export function toBytes(y, n) {                          // sortie du réseau (C
 }
 
 // Encodeur maison : plan de mélange de Knoll et masque à bruit bleu immobile
+const toLin = x => (x /= 255) <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4;
+const toByte = x => Math.round(255 * ((x = Math.min(1, Math.max(0, x))) <= .0031308 ? x * 12.92 : 1.055 * x ** (1 / 2.4) - .055));
+export function oklab(r, g, b) {
+  r = toLin(r); g = toLin(g); b = toLin(b);
+  const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b), m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b),
+    s = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b);
+  return [.2104542553 * l + .793617785 * m - .0040720468 * s, 1.9779984951 * l - 2.428592205 * m + .4505937099 * s, .0259040371 * l + .7827717662 * m - .808675766 * s];
+}
+export function fromOklab(L, a, b) {
+  const l = (L + .3963377774 * a + .2158037573 * b) ** 3, m = (L - .1055613458 * a - .0638541728 * b) ** 3, s = (L - .0894841775 * a - 1.291485548 * b) ** 3;
+  return [toByte(4.0767416621 * l - 3.3077115913 * m + .2309699292 * s), toByte(-1.2684380046 * l + 2.6097574011 * m - .3413193965 * s),
+    toByte(-.0041960863 * l - .7034186147 * m + 1.707614701 * s)];
+}
+
+// Palette équitable : k-means pondéré dans Oklab, poids = pixels ** .75, pour que les couleurs rares gardent une place
+export function palette(px, k = 255, steps = 10, fair = .75) {
+  const sum = new Float64Array(4 << 15);
+  for (let i = 0; i < px.length; i += 3) {
+    const q = 4 * ((px[i] >> 3) << 10 | (px[i + 1] >> 3) << 5 | px[i + 2] >> 3);
+    sum[q]++; sum[q + 1] += px[i]; sum[q + 2] += px[i + 1]; sum[q + 3] += px[i + 2];
+  }
+  const X = [], W = [];
+  for (let q = 0; q < sum.length; q += 4) if (sum[q]) { X.push(oklab(sum[q + 1] / sum[q], sum[q + 2] / sum[q], sum[q + 3] / sum[q])); W.push(sum[q] ** fair); }
+  const N = X.length, gap = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
+  let C = X;
+  if (N > k) {
+    let seed = 1;
+    const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    C = [X[W.indexOf(W.reduce((a, b) => Math.max(a, b)))]];
+    const d = X.map(x => gap(x, C[0]));
+    while (C.length < k) {
+      let r = rnd() * d.reduce((a, v, i) => a + v * W[i], 0), j = 0;
+      while (j < N - 1 && (r -= d[j] * W[j]) > 0) j++;
+      C.push(X[j]);
+      for (let i = 0; i < N; i++) d[i] = Math.min(d[i], gap(X[i], X[j]));
+    }
+    for (let t = 0; t < steps; t++) {
+      const m = new Float64Array(4 * k), c = new Float64Array(C.flat());
+      for (let i = 0; i < N; i++) {
+        const [x, y, z] = X[i];
+        let e = Infinity, b = 0;
+        for (let j = 0; j < 3 * k; j += 3) { const v = (c[j] - x) ** 2 + (c[j + 1] - y) ** 2 + (c[j + 2] - z) ** 2; if (v < e) { e = v; b = j / 3; } }
+        m[4 * b] += W[i]; m[4 * b + 1] += W[i] * x; m[4 * b + 2] += W[i] * y; m[4 * b + 3] += W[i] * z;
+      }
+      C = C.map((o, j) => m[4 * j] ? [m[4 * j + 1] / m[4 * j], m[4 * j + 2] / m[4 * j], m[4 * j + 3] / m[4 * j]] : o);
+    }
+  }
+  return [...new Map(C.map(c => fromOklab(...c)).map(c => [c.join(), c])).values()];
+}
+
 export function encodeGif(frames, delays, w, h, noise, { plan = 8, strength = .7, keep = 2, local = .5, progress } = {}) {
   const n = w * h, T = frames.length;
   // palette tirée d'un échantillon régulier ; `todo` limite l'échantillon aux pixels redessinés
   const learn = (list, todo) => {
-    const N = todo ? todo.length : n * list.length, take = Math.min(N, todo ? 40000 : 160000), rgba = new Uint8Array(4 * take);
+    const N = todo ? todo.length : n * list.length, take = Math.min(N, todo ? 120000 : 600000), px = new Uint8Array(3 * take);
     for (let i = 0; i < take; i++) {
       const q = Math.floor((i + .5) * N / take), f = list[todo ? 0 : (q / n) | 0], p = todo ? todo[q] : q % n;
-      rgba.set([f[3 * p], f[3 * p + 1], f[3 * p + 2], 255], 4 * i);
+      px[3 * i] = f[3 * p]; px[3 * i + 1] = f[3 * p + 1]; px[3 * i + 2] = f[3 * p + 2];
     }
-    const pal = quantize(rgba, 255, { format: 'rgb565' });
+    const pal = palette(px);
     return { pal, P: new Float32Array(pal.flat()), lum: pal.map(c => .299 * c[0] + .587 * c[1] + .114 * c[2]), lut: new Int16Array(1 << 18).fill(-1) };
   };
   const near = (o, k) => {

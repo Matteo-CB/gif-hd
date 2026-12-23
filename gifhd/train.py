@@ -39,14 +39,16 @@ class Pairs:
         self.x = torch.from_numpy(g.transpose(0, 1, 4, 2, 3).reshape(n, t * 3, h, w).copy())
         self.gap = torch.from_numpy((np.stack([gap_map(f) for f in z["gif"][:, 1]]) * 255).astype(np.uint8)) if gap else None
         self.scale, self.t = scale, t
+        kind = z["kind"] if "kind" in z.files else np.zeros(n, int)       # tirage équilibré entre types d'images
+        self.groups = [np.flatnonzero(kind == k).tolist() for k in np.unique(kind)]
         self.prior = torch.from_numpy(cached_prior(path, z["gif"][:, 1])) if prior else None
 
     def batch(self, n, size, rng):
         X, Y = [], []
-        N, _, h, w = self.x.shape
+        _, _, h, w = self.x.shape
         s = self.scale
         for _ in range(n):
-            i, y, x = rng.randrange(N), rng.randrange(h - size + 1), rng.randrange(w - size + 1)
+            i, y, x = rng.choice(rng.choice(self.groups)), rng.randrange(h - size + 1), rng.randrange(w - size + 1)
             a = self.x[i, :, y:y + size, x:x + size]
             b = self.target[i, y * s:(y + size) * s, x * s:(x + size) * s].permute(2, 0, 1)
             p = None

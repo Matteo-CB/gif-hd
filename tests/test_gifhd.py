@@ -123,6 +123,30 @@ def test_gif_encoders(scene, tmp_path, enc):
     assert M.seen_psnr(c.frames[3], scene[3]) > 33
 
 
+def test_palette_keeps_rare_vivid_colors():
+    """Une petite fleur violette sur un grand fond varié doit garder sa teinte (0,1 % des pixels)."""
+    rng = np.random.default_rng(0)
+    f = np.stack([rng.integers(60, 160, (200, 300)), rng.integers(90, 200, (200, 300)), rng.integers(20, 80, (200, 300))], -1).astype(np.uint8)
+    f[50:58, 50:58] = (150, 30, 200)
+    d = np.linalg.norm(E.palette(f[None], 64).astype(int) - (150, 30, 200), axis=1)
+    assert d.min() < 12
+
+
+def test_hue_error_sees_color_shift_not_grain(scene):
+    rng = np.random.default_rng(0)
+    f = scene[0].astype(int)
+    grain = (f + rng.choice([-9, 9], f.shape)).clip(0, 255).astype(np.uint8)
+    shift = (f + (0, 0, 12)).clip(0, 255).astype(np.uint8)
+    assert M.hue_error(shift, scene[0])[0] > 1.5 * M.hue_error(grain, scene[0])[0]
+
+
+def test_hue_loss_matches_metric_space():
+    from gifhd.losses import oklab
+    x = np.random.default_rng(0).integers(0, 256, (16, 16, 3)).astype(np.uint8)
+    a = oklab(torch.from_numpy(x).permute(2, 0, 1)[None].float() / 255)[0].permute(1, 2, 0).numpy()
+    assert np.abs(a - E.oklab(x)).max() < 5e-3
+
+
 def test_blue_encoder_does_not_flicker(scene, tmp_path):
     p = tmp_path / "b.gif"
     E.gif_blue(scene, p, 12.5)

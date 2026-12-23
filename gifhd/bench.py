@@ -14,7 +14,9 @@ from .gifio import Clip, read_gif
 from .restore import Net, default_model, restore
 
 BENCH = ROOT / "data/bench"
-CLIPS = ["classe", "anime", "fruits", "visage"]
+TYPES = {"film": ["film", "classe", "fruits"], "visage": ["visage", "portrait"], "couleurs vives": ["neon"],
+         "animation 3D": ["anime", "conte"], "dessin et jeu": ["dessin", "toon", "jeu"], "ecran": ["ecran", "texte"]}
+CLIPS = [c for v in TYPES.values() for c in v]
 KINDS = ["diffusion", "bayer", "aucun"]
 
 
@@ -49,7 +51,7 @@ def bench_restore(o):
                 y = f()
                 h, w = min(y.shape[1], ref.shape[1]), min(y.shape[2], ref.shape[2])
                 r = M.report(y[:, :h, :w], ref[:, :h, :w], max(1, o.n // 3))
-                rows.append(dict(clip=c, tramage=k, methode=name, **{a: float(r[a]) for a in ("psnr", "vu", "ssim", "scint")},
+                rows.append(dict(clip=c, tramage=k, methode=name, **{a: float(r[a]) for a in ("psnr", "vu", "ssim", "scint", "teinte", "vifs")},
                                  s=float(time.time() - t)))
     show(rows, f"restore_x{s}{o.tag}")
 

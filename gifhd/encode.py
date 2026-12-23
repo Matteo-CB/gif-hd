@@ -79,21 +79,38 @@ def blue_noise(n=64, sigma=1.9, seed=0):
     return out
 
 
-def palette(frames, k=255, samples=200_000, seed=0, start=None, steps=12):
-    """Palette par k-means dans l'espace Oklab, amorcée par la coupe médiane ou par la palette précédente."""
-    rng = np.random.default_rng(seed)
-    px = frames.reshape(-1, 3)
-    px = px[rng.integers(0, len(px), min(samples, len(px)))]
-    im = Image.fromarray(px[None])
-    c = im.quantize(k, method=Image.Quantize.MEDIANCUT).getpalette()[:3 * k] if start is None else start
-    c = np.array(c, np.float32).reshape(-1, 3)
+def palette(frames, k=255, samples=600_000, seed=0, start=None, steps=16, fair=.75):
+    """Palette par k-means pondéré dans Oklab, amorcée par k-means++ ou par la palette précédente.
+
+    Chaque couleur pèse (nombre de pixels) ** fair : avec 1, un grand fond gris prend presque toutes
+    les places et les petites zones vives perdent leur teinte. Mesuré : .75 est le meilleur compromis.
+    """
     from scipy.spatial import cKDTree
-    X, C = oklab(px), oklab(c)
+    px = frames.reshape(-1, 3)
+    px = px[np.linspace(0, len(px) - 1, min(samples, len(px))).astype(int)]
+    q = (px >> 3).astype(int)
+    key = q[:, 0] << 10 | q[:, 1] << 5 | q[:, 2]
+    n = np.bincount(key, minlength=32768)
+    used = np.flatnonzero(n)
+    X = oklab(np.stack([np.bincount(key, px[:, d], 32768)[used] / n[used] for d in range(3)], 1)).astype(np.float64)
+    w = n[used] ** fair
+    if len(X) <= k:
+        return np.unique(from_oklab(X), axis=0)
+    if start is None:
+        rng = np.random.default_rng(seed)
+        C = [X[np.argmax(w)]]
+        d = ((X - C[0]) ** 2).sum(1)
+        for _ in range(k - 1):
+            C.append(X[rng.choice(len(X), p=d * w / (d * w).sum())])
+            d = np.minimum(d, ((X - C[-1]) ** 2).sum(1))
+        C = np.array(C)
+    else:
+        C = oklab(np.array(start, np.float32).reshape(-1, 3)).astype(np.float64)
     for _ in range(steps):
         i = cKDTree(C).query(X)[1]
-        n = np.bincount(i, minlength=len(C))
-        s = np.stack([np.bincount(i, X[:, d], len(C)) for d in range(3)], 1)
-        C = np.where(n[:, None] > 0, s / np.maximum(n, 1)[:, None], C)
+        m = np.bincount(i, w, len(C))
+        s = np.stack([np.bincount(i, w * X[:, d], len(C)) for d in range(3)], 1)
+        C = np.where(m[:, None] > 0, s / np.maximum(m, 1e-9)[:, None], C)
     return np.unique(from_oklab(C), axis=0)
 
 
@@ -124,14 +141,17 @@ def from_oklab(lab):
 @lru_cache(None)
 def _grid(bits):
     n, s = 1 << bits, 256 >> bits
-    g = np.stack(np.meshgrid(*[np.arange(n)] * 3, indexing="ij"), -1).reshape(-1, 3) * s + s // 2
-    return oklab(g.astype(np.float32))
+    return (np.stack(np.meshgrid(*[np.arange(n)] * 3, indexing="ij"), -1).reshape(-1, 3) * s + s // 2) * NEAR
+
+
+# distance pour choisir la couleur la plus proche : le mélange se fait en RVB, la mesurer là gagne 0,8 dB sur Oklab
+NEAR = np.sqrt([2.0, 4.0, 3.0])
 
 
 def _lut(pal, bits):
     """Couleur de palette la plus proche pour chaque couleur possible, à `bits` bits par canal."""
     from scipy.spatial import cKDTree
-    return cKDTree(oklab(pal)).query(_grid(bits), workers=-1)[1].astype(np.uint8)
+    return cKDTree(np.asarray(pal, float) * NEAR).query(_grid(bits), workers=-1)[1].astype(np.uint8)
 
 
 def gif_blue(frames, path, fps, colors=255, plan=8, strength=.7, keep=2.0, lossy=0, local=.5):
@@ -159,7 +179,7 @@ def gif_blue(frames, path, fps, colors=255, plan=8, strength=.7, keep=2.0, lossy
             todo = np.abs(cv2.blur(c - shown_src, (3, 3))).max(-1) > keep
         src, pal, lut = c[todo], base, base_lut
         if local < 1 and todo.mean() > local:
-            last = pal = palette(f[todo], colors, 40_000, start=last if len(last) > 200 else None, steps=5)
+            last = pal = palette(f[todo], colors, 120_000, start=last if len(last) > 200 else None, steps=5)
             lut = _lut(pal, bits)
         b = bits
         P = pal.astype(np.float32)

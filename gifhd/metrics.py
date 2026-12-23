@@ -22,6 +22,18 @@ def seen_psnr(a, b, sigma=1.0):
     return psnr(_eye(a, sigma), _eye(b, sigma))
 
 
+def _chroma(x):
+    from .encode import oklab
+    return cv2.GaussianBlur(oklab(x).astype(np.float32), (0, 0), 2)[..., 1:]
+
+
+def hue_error(a, b):
+    """Erreur de teinte en Oklab, x 1000, après flou : (toute l'image, 2 % de pixels les plus vifs de l'original)."""
+    u, v = _chroma(a), _chroma(b)
+    e, c = np.linalg.norm(u - v, axis=-1), np.linalg.norm(v, axis=-1)
+    return 1000 * float(e.mean()), 1000 * float(e[c >= np.quantile(c, .98)].mean())
+
+
 def flicker(seq, ref):
     """Mouvement parasite dans la moitié la plus calme de l'original (0 = parfait)."""
     s, r = [x[..., 1].astype(np.float32) for x in (seq, ref)]
@@ -38,6 +50,8 @@ def colors(frame):
 def report(seq, ref, every=8):
     n = min(len(seq), len(ref))
     i = range(0, n, every)
+    hue = np.mean([hue_error(seq[k], ref[k]) for k in i], 0)
     return dict(psnr=np.mean([psnr(seq[k], ref[k]) for k in i]), vu=np.mean([seen_psnr(seq[k], ref[k]) for k in i]),
                 ssim=np.mean([ssim(seq[k], ref[k]) for k in i]), scint=flicker(seq[:n], ref[:n]),
+                teinte=float(hue[0]), vifs=float(hue[1]),
                 couleurs=np.mean([colors(seq[k]) for k in i]))
